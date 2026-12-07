@@ -1,0 +1,37 @@
+# CodeBuild: build -> smoke test -> push to ECR -> render the Kubernetes manifest
+# Env vars set on the CodeBuild project: ECR_REPO_URI
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Logging in to Amazon ECR"
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${ECR_REPO_URI%%/*}"
+      - IMAGE_TAG=$(echo "${CODEBUILD_RESOLVED_SOURCE_VERSION:-$CODEBUILD_BUILD_NUMBER}" | cut -c1-7)
+      - echo "Image tag $IMAGE_TAG"
+  build:
+    commands:
+      - docker build -t "$ECR_REPO_URI:$IMAGE_TAG" -t "$ECR_REPO_URI:latest" .
+      - echo "Smoke test"
+      - docker run -d --name smoke -p 3000:3000 "$ECR_REPO_URI:$IMAGE_TAG"
+      - for i in $(seq 1 15); do curl -fsS http://localhost:3000/healthz && break; sleep 2; done
+      - curl -fsS http://localhost:3000/ | grep -q "<title>"
+      - docker rm -f smoke
+  post_build:
+    commands:
+      - docker push "$ECR_REPO_URI:$IMAGE_TAG"
+      - docker push "$ECR_REPO_URI:latest"
+      - mkdir -p deploy
+      - |
+        {
+          cat k8s/namespace.yaml
+          echo "---"
+          sed "s|IMAGE_PLACEHOLDER|$ECR_REPO_URI:$IMAGE_TAG|" k8s/deployment.yaml
+          echo "---"
+          cat k8s/service.yaml
+        } > deploy/app.yaml
+      - cat deploy/app.yaml
+
+artifacts:
+  files:
+    - deploy/app.yaml

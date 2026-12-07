@@ -1,91 +1,87 @@
-DevOps Practice Project – Dist Directory
+# Brain Tasks App – React app on AWS EKS with CodeBuild and CodePipeline
 
-This repository contains the production-ready build files (dist folder) for DevOps practice and deployment exercises.
+The pre-built React (Vite) app in `dist/` runs in an Nginx container on **port 3000**. **CodePipeline** pulls from GitHub, **CodeBuild** builds the image and pushes it to **Amazon ECR**, and the pipeline's **EKS deploy stage** applies the Kubernetes manifests. Logs go to **CloudWatch Logs**.
 
-It is intentionally structured to help learners focus on CI/CD pipelines, hosting, containerization, and infrastructure setup rather than application development.
+## Live
 
-📁 What This Repository Contains
+| | |
+|---|---|
+| App (Kubernetes LoadBalancer) | `LB_URL` |
+| LoadBalancer ARN | `LB_ARN` |
+| ECR image | `ECR_IMAGE` |
 
-dist/ – Compiled and production-ready static files
+## Repository layout
 
-HTML
+| Path | What it is |
+|---|---|
+| `dist/` | Pre-built React app |
+| `Dockerfile`, `nginx.conf` | Non-root Nginx serving `dist/` on port 3000, SPA routing, `/healthz` |
+| `.dockerignore`, `.gitignore` | Keep the image and the repo clean |
+| `k8s/` | Namespace, Deployment (2 replicas, probes, limits), Service (AWS NLB) |
+| `buildspec.yml` | CodeBuild commands |
+| `infra/` | Terraform for ECR, CodeBuild, CodePipeline, IAM, EKS access entry, log groups |
 
-CSS
+## 1. Docker
 
-JavaScript
+```bash
+docker build -t brain-tasks .
+docker run -d -p 3000:3000 brain-tasks
+curl http://localhost:3000/healthz   # ok
+```
 
-Assets (images, fonts, etc.)
+## 2. Registry
 
-These files are ready to deploy to:
+Amazon ECR repository `brain-tasks-app`, scan on push, keeps the last 10 images. Tags: short commit SHA and `latest`.
 
-Web servers (Nginx / Apache)
+## 3. Kubernetes (EKS)
 
-Cloud platforms (AWS S3, Azure Blob, GCP Storage)
+Cluster `devops-eks` (us-east-1). Confirm it is running:
 
-Containerized environments (Docker + Nginx)
+```bash
+aws eks describe-cluster --name devops-eks --query cluster.status   # ACTIVE
+aws eks update-kubeconfig --region us-east-1 --name devops-eks
+kubectl get nodes
+```
 
-Kubernetes clusters
+## 4. CodeBuild
 
-CI/CD pipeline demonstrations
+Project `brain-tasks-app`: managed image `aws/codebuild/amazonlinux-x86_64-standard:5.0`, privileged mode for Docker, commands in `buildspec.yml`:
 
-🎯 Purpose of This Repository
+| Phase | Commands |
+|---|---|
+| pre_build | Log in to ECR, compute the image tag from the commit SHA |
+| build | `docker build`, run the container and check `/healthz` and the page title |
+| post_build | Push both tags; render `deploy/app.yaml` (namespace + deployment with the new image + service) |
 
-This repository is designed for:
+## 5. CodePipeline
 
-DevOps beginners
+Pipeline `brain-tasks-app` (V2):
 
-CI/CD practice
+| Stage | Action |
+|---|---|
+| Source | GitHub `ShweJai/Brain-Tasks-App`, branch `main`, via an AWS CodeConnections connection |
+| Build | CodeBuild project `brain-tasks-app` |
+| Deploy | Amazon EKS deploy action: `kubectl apply` of `deploy/app.yaml` to `devops-eks` |
 
-Deployment pipeline testing
+Every push to `main` runs the pipeline.
 
-Docker & Kubernetes deployment exercises
+Set up from scratch:
 
-Web server configuration practice
+```bash
+cd infra
+terraform init && terraform apply
+# Approve the GitHub connection once: Console > Developer Tools > Settings > Connections
+```
 
-Reverse proxy and load balancer setup
+## 6. Monitoring – CloudWatch Logs
 
-The goal is to simulate real-world deployment scenarios using already built application files.
+| Log group | What is in it |
+|---|---|
+| `/aws/codebuild/brain-tasks-app` | Build logs |
+| `/aws/codepipeline/brain-tasks-app` | EKS deploy action logs |
+| `/aws/eks/devops-eks/cluster` | EKS control plane (api, audit, authenticator) |
+| `/aws/containerinsights/devops-eks/application` | Application (container) logs via the CloudWatch Observability add-on |
 
-❓ Why is there NO package.json?
+## Screenshots
 
-You may notice that this repository does not include:
-
-package.json
-
-node_modules
-
-Source code (src/)
-
-Build tools configuration
-
-✅ Reason:
-
-This repository only contains the final production build output (dist), not the development source code.
-
-In a typical project:
-
-Developers write source code.
-
-The project is built using tools like:
-
-Node.js
-
-Webpack
-
-Vite
-
-React (or other frameworks)
-
-A dist/ folder is generated.
-
-Only the production build is deployed to servers.
-
-This repository represents step 4 only.
-
-Since this is already the compiled output:
-
-No dependencies are required
-
-No build process is required
-
-No package.json is needed
+See [`screenshots/`](screenshots/).
