@@ -132,6 +132,7 @@ resource "aws_codepipeline" "app" {
       configuration = {
         ClusterName   = var.cluster_name
         ManifestFiles = "deploy/app.yaml"
+        Namespace     = "brain-tasks"
       }
     }
   }

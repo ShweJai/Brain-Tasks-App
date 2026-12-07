@@ -6,9 +6,9 @@ The pre-built React (Vite) app in `dist/` runs in an Nginx container on **port 3
 
 | | |
 |---|---|
-| App (Kubernetes LoadBalancer) | `LB_URL` |
-| LoadBalancer ARN | `LB_ARN` |
-| ECR image | `ECR_IMAGE` |
+| App (Kubernetes LoadBalancer) | http://a47e3305185f147efab9fdbd865f9fab-453ffb026811789f.elb.us-east-1.amazonaws.com:3000 |
+| LoadBalancer ARN | `arn:aws:elasticloadbalancing:us-east-1:379269295894:loadbalancer/net/a47e3305185f147efab9fdbd865f9fab/453ffb026811789f` |
+| ECR image | `379269295894.dkr.ecr.us-east-1.amazonaws.com/brain-tasks-app` |
 
 ## Repository layout
 
